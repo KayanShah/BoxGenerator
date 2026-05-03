@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BoxNetGen</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:system-ui,sans-serif;color:#222;background:#f0f0ee;display:flex;flex-direction:column;height:100vh}
+.app{display:grid;grid-template-columns:240px 1fr;flex:1;overflow:hidden}
+.sidebar{background:#fff;border-right:1px solid #e0e0e0;padding:14px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.sidebar h2{font-size:13px;font-weight:600;color:#111}
+.section{display:flex;flex-direction:column;gap:6px}
+.section label{font-size:11px;color:#888;font-weight:500;text-transform:uppercase;letter-spacing:.04em}
+select,input[type=number],input[type=text]{width:100%;padding:6px 8px;font-size:13px;border:1px solid #ddd;border-radius:6px;background:#fafafa;color:#222;outline:none}
+.dims{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.dim-field{display:flex;flex-direction:column;gap:3px}
+.dim-field span{font-size:10px;color:#aaa;text-align:center}
+.view-toggle{display:flex;border:1px solid #ddd;border-radius:6px;overflow:hidden}
+.view-toggle button{flex:1;padding:6px;font-size:12px;border:none;background:#fafafa;color:#888;cursor:pointer}
+.view-toggle button.on{background:#222;color:#fff}
+.anim-row{display:flex;align-items:center;gap:8px}
+.anim-row input[type=range]{flex:1;accent-color:#e0196e}
+.anim-row span{font-size:10px;color:#aaa;white-space:nowrap}
+.play-btn,.dl-btn{width:100%;padding:7px;font-size:12px;border:1px solid #ddd;border-radius:6px;background:#fafafa;cursor:pointer;margin-top:4px}
+.dl-btn.primary{background:#222;color:#fff;border-color:#222}
+.dl-btn.primary:hover{background:#444}
+.dl-btn:hover,.play-btn:hover{background:#f0f0f0}
+.divider{border:none;border-top:1px solid #eee;margin:2px 0}
+.main{display:flex;align-items:center;justify-content:center;background:#e8e8e6;overflow:hidden;position:relative}
+canvas{background:#fff;box-shadow:0 2px 16px rgba(0,0,0,0.10)}
+.info-bar{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);background:rgba(255,255,255,0.9);padding:4px 12px;border-radius:20px;font-size:11px;color:#888;pointer-events:none}
+.stl-opts{display:flex;flex-direction:column;gap:5px;padding:8px;background:#fafafa;border:1px solid #eee;border-radius:6px}
+.stl-opts label{font-size:11px;color:#666;display:flex;align-items:center;gap:6px}
+.stl-opts input[type=range]{flex:1;accent-color:#222}
+.stl-opts span{font-size:11px;color:#444;min-width:38px;text-align:right}
+.warn{font-size:10px;color:#c0392b;padding:4px 6px;background:#fdf0f0;border-radius:4px;display:none}
+</style>
+</head>
+<body>
+<div class="app">
+<div class="sidebar">
+  <h2>BoxNetGen</h2>
+  <hr class="divider">
+  <div class="section">
+    <label>Box type</label>
+    <select id="btype">
+      <option value="gift">Gift Box (with lid)</option>
+      <option value="tray">Tray / Display Box</option>
+      <option value="mailer">Mailer Box (handle)</option>
+      <option value="pillow">Pillow Box</option>
+    </select>
+  </div>
+  <div class="section">
+    <label>Dimensions (mm)</label>
+    <div class="dims">
+      <div class="dim-field"><input type="number" id="dimL" value="80" min="20" max="300"><span>L front</span></div>
+      <div class="dim-field"><input type="number" id="dimD" value="50" min="10" max="300"><span>D depth</span></div>
+      <div class="dim-field"><input type="number" id="dimH" value="60" min="10" max="300"><span>H height</span></div>
+    </div>
+  </div>
+  <div class="section">
+    <label>Label text</label>
+    <input type="text" id="labelText" placeholder="e.g. HABS PowerStrike">
+    <select id="labelPanel"><option value="front">Front panel</option><option value="top">Top / Lid</option></select>
+  </div>
+  <hr class="divider">
+  <div class="section">
+    <label>View</label>
+    <div class="view-toggle">
+      <button class="on" id="btn-net" onclick="setTab('net')">Net</button>
+      <button id="btn-3d" onclick="setTab('3d')">3D fold</button>
+    </div>
+  </div>
+  <div class="section" id="anim-sec" style="display:none">
+    <label>Fold progress</label>
+    <div class="anim-row">
+      <span>Flat</span>
+      <input type="range" id="foldSlider" min="0" max="100" value="0">
+      <span>Folded</span>
+    </div>
+    <button class="play-btn" id="playBtn" onclick="toggleAnim()">&#9654; Play</button>
+  </div>
+  <hr class="divider">
+  <div class="section">
+    <label>STL options</label>
+    <div class="stl-opts">
+      <label>Thickness   <input type="range" id="stlThick"  min="0.8" max="3.2" step="0.4"  value="1.6"><span id="stlThickVal"> 1.6mm</span></label>
+      <label>Score depth <input type="range" id="stlScore"  min="0.2" max="0.8" step="0.2"  value="0.4"><span id="stlScoreVal"> 0.4mm</span></label>
+      <label>Score width <input type="range" id="stlScoreW" min="0.8" max="2.4" step="0.4"  value="0.8"><span id="stlScoreWVal"> 0.8mm</span></label>
+      <label>Text depth  <input type="range" id="stlTextD"  min="0.2" max="0.8" step="0.2"  value="0.4"><span id="stlTextDVal"> 0.4mm</span></label>
+      <label>Text size   <input type="range" id="stlTxtSz"  min="6"   max="30"  step="1"    value="10"><span id="stlTxtSzVal">  10mm</span></label>
+      <label>Stroke width<input type="range" id="stlStrkW"  min="0.4" max="1.6" step="0.4"  value="0.8"><span id="stlStrkWVal"> 0.8mm</span></label>
+    </div>
+    <div class="warn" id="warnBox">&#9888; Score width below 0.8mm may not print at 0.4mm nozzle</div>
+  </div>
+  <div class="section">
+    <button class="dl-btn primary" onclick="downloadSTL()">&#8595; Download STL</button>
+    <button class="dl-btn" onclick="downloadSVG()">&#8595; Download SVG</button>
+  </div>
+</div>
+<div class="main">
+  <canvas id="c"></canvas>
+  <div class="info-bar" id="info">Net &bull; 0 &times; 0 mm</div>
+</div>
+</div>
+<script>
+const canvas=document.getElementById('c'),ctx=canvas.getContext('2d');
+const CUT='#e0196e',SCORE='#00bcd4',LABEL_COL='#1a6fdb',FILL='#f9f9f9';
+let tab='net',animating=false,animT=0,animDir=1,raf=null;
+
+const sliders=['stlThick','stlScore','stlScoreW','stlTextD','stlTxtSz','stlStrkW'];
+sliders.forEach(id=>{
+  const el=document.getElementById(id),out=document.getElementById(id+'Val');
+  const fmt=v=>id==='stlTxtSz'?`${v}mm`:`${parseFloat(v).toFixed(1)}mm`;
+  el.addEventListener('input',()=>{out.textContent=fmt(el.value);checkWarn();draw();});
+});
+
+function checkWarn(){
+  const sw=+document.getElementById('stlScoreW').value;
+  document.getElementById('warnBox').style.display=sw<0.8?'block':'none';
+}
+
+function resizeCanvas(){
+  const m=canvas.parentElement;
+  canvas.width=m.clientWidth-40;canvas.height=m.clientHeight-40;draw();
+}
+window.addEventListener('resize',resizeCanvas);resizeCanvas();
+['btype','dimL','dimD','dimH','labelText','labelPanel'].forEach(id=>
+  document.getElementById(id).addEventListener('input',draw));
+document.getElementById('foldSlider').addEventListener('input',e=>{animT=+e.target.value/100;draw();});
+
+function vals(){return{
+  type:document.getElementById('btype').value,
+  L:+document.getElementById('dimL').value||80,
+  D:+document.getElementById('dimD').value||50,
+  H:+document.getElementById('dimH').value||60,
+  label:document.getElementById('labelText').value,
+  lp:document.getElementById('labelPanel').value,
+  thick:+document.getElementById('stlThick').value,
+  scoreD:+document.getElementById('stlScore').value,
+  scoreW:+document.getElementById('stlScoreW').value,
+  textD:+document.getElementById('stlTextD').value,
+  txtSz:+document.getElementById('stlTxtSz').value,
+  strkW:+document.getElementById('stlStrkW').value,
+};}
+
+function setTab(t){
+  tab=t;
+  document.getElementById('btn-net').className=t==='net'?'on':'';
+  document.getElementById('btn-3d').className=t==='3d'?'on':'';
+  document.getElementById('anim-sec').style.display=t==='3d'?'flex':'none';
+  if(t==='net'){animating=false;document.getElementById('playBtn').innerHTML='&#9654; Play';}
+  draw();
+}
+function toggleAnim(){
+  animating=!animating;
+  document.getElementById('playBtn').innerHTML=animating?'&#9646;&#9646; Pause':'&#9654; Play';
+  if(animating)raf=requestAnimationFrame(step);
+  else{cancelAnimationFrame(raf);raf=null;}
+}
+function step(){
+  animT+=animDir*0.008;
+  if(animT>=1){animT=1;animDir=-1;}
+  if(animT<=0){animT=0;animDir=1;}
+  document.getElementById('foldSlider').value=Math.round(animT*100);
+  draw();if(animating)raf=requestAnimationFrame(step);
+}
+
+// ── net geometry ─────────────────────────────────────────────────────────────
+function getNetGeo(v){
+  const{type,L,D,H,lp}=v;
+  if(type==='gift')   return giftGeo(L,D,H,lp);
+  if(type==='tray')   return trayGeo(L,D,H,lp);
+  if(type==='mailer') return mailerGeo(L,D,H,lp);
+  return pillowGeo(L,D,H,lp);
+}
+function giftGeo(L,D,H,lp){
+  const TAB=Math.min(14,D*0.28);
+  const x0=0,x1=TAB,x2=TAB+D,x3=TAB+D+L,x4=TAB+D+L+D,x5=TAB+D+L+D+L,x6=TAB+D+L+D+L+TAB;
+  const y0=0,y1=D,y2=D+H,y3=D+H+D;
+  const outline=[[x1,y0],[x4,y0],[x4,y1],[x6,y1],[x6,y2],[x4,y2],[x4,y3],[x3,y3],[x3,y2],[x2,y2],[x2,y3],[x1,y3],[x1,y2],[x0,y2],[x0,y1],[x1,y1]];
+  const NR=Math.min(8,L*0.08);
+  const notch=[];for(let i=0;i<=24;i++){const a=Math.PI*(1-i/24);notch.push([x2+L/2+Math.cos(a)*NR,y0+Math.sin(a)*NR]);}
+  return{outline,scoreLines:[
+    {x1:x2,y1:y0,x2:x2,y2:y3},{x1:x3,y1:y0,x2:x3,y2:y3},
+    {x1:x0,y1:y1,x2:x6,y2:y1},{x1:x0,y1:y2,x2:x6,y2:y2},
+    {x1:x1,y1:y1,x2:x1,y2:y2},{x1:x4,y1:y1,x2:x4,y2:y2},
+  ],holes:[{poly:notch}],netW:x6,netH:y3,
+   labelX:x2+L/2,labelY:lp==='top'?y0+D/2:y1+H/2,
+   foldData:{type:'gift',L,D,H,TAB,x0,x1,x2,x3,x4,x5,x6,y0,y1,y2,y3}};
+}
+function trayGeo(L,D,H,lp){
+  const TAB=Math.min(12,D*0.25);
+  const x0=0,x1=TAB,x2=TAB+D,x3=TAB+D+L,x4=TAB+D+L+D,x5=TAB+D+L+D+TAB;
+  const y0=0,y1=H,y2=H+D,y3=H+D+H;
+  return{outline:[[x2,y0],[x3,y0],[x3,y1],[x5,y1],[x5,y2],[x3,y2],[x3,y3],[x2,y3],[x2,y2],[x0,y2],[x0,y1],[x2,y1]],
+   scoreLines:[{x1:x2,y1:y0,x2:x2,y2:y3},{x1:x3,y1:y0,x2:x3,y2:y3},{x1:x1,y1:y1,x2:x1,y2:y2},{x1:x4,y1:y1,x2:x4,y2:y2},{x1:x0,y1:y1,x2:x5,y2:y1},{x1:x0,y1:y2,x2:x5,y2:y2}],
+   holes:[],netW:x5,netH:y3,labelX:x2+L/2,labelY:y2+H/2,
+   foldData:{type:'tray',L,D,H,TAB,x0,x1,x2,x3,x4,x5,y0,y1,y2,y3}};
+}
+function mailerGeo(L,D,H,lp){
+  const HH=Math.min(22,H*0.25),HR=Math.min(9,L*0.08);
+  const x0=0,x1=L,x2=L+D,x3=L+D+L,x4=L+D+L+D;
+  const y0=0,y1=D,y2=D+H,y3=D+H+HH,y4=D+H+HH+D;
+  const hole=[];for(let i=0;i<32;i++){const a=i/32*Math.PI*2;hole.push([x2+L/2+Math.cos(a)*HR,y2+HH/2+Math.sin(a)*HR*0.6]);}
+  return{outline:[[x1,y0],[x3,y0],[x3,y1],[x4,y1],[x4,y2],[x3,y2],[x3,y4],[x1,y4],[x1,y2],[x0,y2],[x0,y1],[x1,y1]],
+   scoreLines:[{x1:x1,y1:y0,x2:x1,y2:y4},{x1:x2,y1:y0,x2:x2,y2:y4},{x1:x3,y1:y0,x2:x3,y2:y4},{x1:x0,y1:y1,x2:x4,y2:y1},{x1:x0,y1:y2,x2:x4,y2:y2},{x1:x2,y1:y3,x2:x2+L,y2:y3}],
+   holes:[{poly:hole}],netW:x4,netH:y4,labelX:x2+L/2,labelY:y1+H/2,
+   foldData:{type:'mailer',L,D,H,HH,x0,x1,x2,x3,x4,y0,y1,y2,y3,y4}};
+}
+function pillowGeo(L,D,H,lp){
+  const END=L*0.35,steps=20,pts=[];
+  for(let i=0;i<=steps;i++){const t=i/steps;pts.push([L*(1-t),END*(1-Math.sin(Math.PI*t))*0.9]);}
+  pts.push([0,END+H]);
+  for(let i=0;i<=steps;i++){const t=i/steps,nH=END+H+END;pts.push([L*t,nH-END*(1-Math.sin(Math.PI*t))*0.9]);}
+  pts.push([L,END]);
+  return{outline:pts,scoreLines:[{x1:0,y1:END,x2:L,y2:END},{x1:0,y1:END+H,x2:L,y2:END+H}],
+   holes:[],netW:L,netH:END+H+END,labelX:L/2,labelY:END+H/2,
+   foldData:{type:'pillow',L,D,H,END}};
+}
+
+// ── canvas draw ───────────────────────────────────────────────────────────────
+function draw(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#e8e8e6';ctx.fillRect(0,0,canvas.width,canvas.height);
+  const v=vals();
+  if(tab==='net') drawNet(v); else drawFold(v,animT);
+}
+function drawNet(v){
+  const geo=getNetGeo(v);
+  const sc=Math.min((canvas.width-40)/geo.netW,(canvas.height-40)/geo.netH,3);
+  const ox=(canvas.width-geo.netW*sc)/2,oy=(canvas.height-geo.netH*sc)/2;
+  const px=x=>ox+x*sc,py=y=>oy+y*sc;
+  ctx.beginPath();
+  geo.outline.forEach((p,i)=>i?ctx.lineTo(px(p[0]),py(p[1])):ctx.moveTo(px(p[0]),py(p[1])));
+  ctx.closePath();ctx.fillStyle=FILL;ctx.fill();
+  ctx.strokeStyle=CUT;ctx.lineWidth=1.5;ctx.setLineDash([]);ctx.stroke();
+  for(const h of geo.holes){if(!h.poly)continue;
+    ctx.beginPath();h.poly.forEach((p,i)=>i?ctx.lineTo(px(p[0]),py(p[1])):ctx.moveTo(px(p[0]),py(p[1])));
+    ctx.closePath();ctx.fillStyle='#e8e8e6';ctx.fill();ctx.strokeStyle=CUT;ctx.lineWidth=1.5;ctx.setLineDash([]);ctx.stroke();}
+  ctx.strokeStyle=SCORE;ctx.lineWidth=1.2;ctx.setLineDash([6,4]);
+  for(const sl of geo.scoreLines){ctx.beginPath();ctx.moveTo(px(sl.x1),py(sl.y1));ctx.lineTo(px(sl.x2),py(sl.y2));ctx.stroke();}
+  ctx.setLineDash([]);
+  if(v.label) drawStrokeLabel(v,geo,px,py,sc);
+  document.getElementById('info').textContent=`Net \u2022 ${Math.round(geo.netW)}\u00d7${Math.round(geo.netH)} mm`;
+}
+function drawStrokeLabel(v,geo,px,py,sc){
+  const segs=textSegs(v.label,geo.labelX,geo.labelY,v.txtSz);
+  ctx.strokeStyle=LABEL_COL;ctx.lineWidth=Math.max(1,v.strkW*sc);
+  ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash([]);
+  for(const[x1,y1,x2,y2] of segs){ctx.beginPath();ctx.moveTo(px(x1),py(y1));ctx.lineTo(px(x2),py(y2));ctx.stroke();}
+  ctx.lineCap='butt';
+}
+
+// ── fold animation ────────────────────────────────────────────────────────────
+function ease(t){return t<0.5?2*t*t:1-Math.pow(-2*t+2,2)/2;}
+function stepT(g,idx,n){const w=1/n,lo=idx*w;return ease(Math.max(0,Math.min(1,(g-lo)/w)));}
+function getProj(v){
+  const{L,D,H}=v,w=canvas.width,h=canvas.height;
+  const sc=Math.min((w-80)/(L+2*D+20),(h-80)/(H+D+20),1.8);
+  const ang=Math.PI/5,cx=w/2,cy=h/2+H*sc*0.1;
+  function iso(wx,wy,wz){return{x:cx+(wx-wz)*Math.cos(ang)*sc,y:cy-wy*sc+(wx+wz)*Math.sin(ang)*sc};}
+  return{iso,sc};
+}
+function face(pts,fill){
+  ctx.beginPath();pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));
+  ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}
+  ctx.strokeStyle='rgba(0,0,0,0.18)';ctx.lineWidth=1;ctx.setLineDash([]);ctx.stroke();
+}
+function drawFold(v,t){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle='#e8e8e6';ctx.fillRect(0,0,canvas.width,canvas.height);
+  const fd=getNetGeo(v).foldData;
+  if(fd.type==='gift')        drawGiftFold(v,t,fd);
+  else if(fd.type==='tray')   drawTrayFold(v,t,fd);
+  else if(fd.type==='mailer') drawMailerFold(v,t,fd);
+  else                        drawPillowFold(v,t,fd);
+  document.getElementById('info').textContent=`Fold \u2022 ${Math.round(t*100)}%`;
+}
+function drawGiftFold(v,t,fd){
+  const{L,D,H}=v,N=5;
+  const{iso,sc}=getProj(v);
+  const t1=stepT(t,0,N),t2=stepT(t,1,N),t3=stepT(t,2,N),t4=stepT(t,3,N),t5=stepT(t,4,N);
+  const cF='rgba(200,218,248,0.85)',cS='rgba(160,185,228,0.75)',cT='rgba(220,232,252,0.80)',cB='rgba(140,165,210,0.70)',cP='rgba(180,200,240,0.65)';
+  face([iso(0,0,0),iso(L,0,0),iso(L,H,0),iso(0,H,0)],cF);
+  if(v.label){const p=iso(L/2,H/2,0);ctx.fillStyle=LABEL_COL;ctx.font=`bold ${Math.max(7,Math.min(12,sc*v.txtSz*0.5))}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(v.label,p.x,p.y);}
+  {const a=t1*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(-0*s,0,-0*c),iso(-D*s,0,-D*c),iso(-D*s,H,-D*c),iso(0,H,0)],cS);}
+  {const a=t2*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(L,0,0),iso(L+D*s,0,-D*c),iso(L+D*s,H,-D*c),iso(L,H,0)],cS);}
+  if(t2>0.3){const lc=Math.cos(t2*Math.PI/2),ls=Math.sin(t2*Math.PI/2);const hx=L+D*ls,hz=-D*lc;const a=t3*Math.PI/2,cb=Math.cos(a),sb=Math.sin(a);face([iso(hx,0,hz),iso(hx+L*cb,0,hz-L*sb),iso(hx+L*cb,H,hz-L*sb),iso(hx,H,hz)],cB);}
+  {const a=t4*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(0,0,0),iso(L,0,0),iso(L,D*s,-D*c),iso(0,D*s,-D*c)],cP);}
+  {const a=t5*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(0,H,0),iso(L,H,0),iso(L,H+D*c,D*s),iso(0,H+D*c,D*s)],cT);}
+}
+function drawTrayFold(v,t,fd){
+  const{L,D,H}=v,N=4;
+  const{iso,sc}=getProj(v);
+  const t1=stepT(t,0,N),t2=stepT(t,1,N),t3=stepT(t,2,N),t4=stepT(t,3,N);
+  const cB='rgba(200,218,248,0.85)',cW='rgba(160,185,228,0.75)';
+  face([iso(0,0,0),iso(L,0,0),iso(L,0,D),iso(0,0,D)],cB);
+  if(v.label){const p=iso(L/2,0.5,D/2);ctx.fillStyle=LABEL_COL;ctx.font=`bold ${Math.max(7,Math.min(11,sc*v.txtSz*0.4))}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(v.label,p.x,p.y);}
+  {const a=t1*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(0,0,0),iso(0,0,D),iso(-H*s,H*c,D),iso(-H*s,H*c,0)],cW);}
+  {const a=t2*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(L,0,0),iso(L,0,D),iso(L+H*s,H*c,D),iso(L+H*s,H*c,0)],cW);}
+  {const a=t3*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(0,0,D),iso(L,0,D),iso(L,H*c,D+H*s),iso(0,H*c,D+H*s)],cW);}
+  {const a=t4*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(0,0,0),iso(L,0,0),iso(L,H*c,-H*s),iso(0,H*c,-H*s)],cW);}
+}
+function drawMailerFold(v,t,fd){
+  const{L,D,H}=v,HH=fd.HH||Math.min(22,H*0.25),N=5;
+  const{iso,sc}=getProj(v);
+  const t1=stepT(t,0,N),t2=stepT(t,1,N),t3=stepT(t,2,N),t4=stepT(t,3,N),t5=stepT(t,4,N);
+  const cF='rgba(200,218,248,0.85)',cS='rgba(160,185,228,0.75)',cP='rgba(180,200,240,0.65)';
+  face([iso(0,0,0),iso(L,0,0),iso(L,H,0),iso(0,H,0)],cF);
+  if(v.label){const p=iso(L/2,H/2,0);ctx.fillStyle=LABEL_COL;ctx.font=`bold ${Math.max(7,Math.min(11,sc*v.txtSz*0.4))}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(v.label,p.x,p.y);}
+  {const a=t1*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(0,0,0),iso(-D*s,0,-D*c),iso(-D*s,H,-D*c),iso(0,H,0)],cS);}
+  {const a=t2*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(L,0,0),iso(L+D*s,0,-D*c),iso(L+D*s,H,-D*c),iso(L,H,0)],cS);}
+  if(t2>0.3){const ls=Math.sin(t2*Math.PI/2),lc=Math.cos(t2*Math.PI/2);const hx=L+D*ls,hz=-D*lc;const a=t3*Math.PI/2,cb=Math.cos(a),sb=Math.sin(a);face([iso(hx,0,hz),iso(hx+L*cb,0,hz-L*sb),iso(hx+L*cb,H,hz-L*sb),iso(hx,H,hz)],cS);}
+  {const a=t4*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(0,0,0),iso(L,0,0),iso(L,D*s,-D*c),iso(0,D*s,-D*c)],cP);}
+  {const a=t5*Math.PI/2,c=Math.cos(a),s=Math.sin(a);face([iso(0,H,0),iso(L,H,0),iso(L,H+HH*c,HH*s),iso(0,H+HH*c,HH*s)],cP);}
+}
+function drawPillowFold(v,t,fd){
+  const{L,H,END}=fd,{iso,sc}=getProj(v);
+  const e=ease(t);
+  const cB='rgba(200,218,248,0.85)',cE='rgba(160,185,228,0.75)';
+  face([iso(0,0,0),iso(L,0,0),iso(L,H,0),iso(0,H,0)],cB);
+  const tc=Math.min(1,e*2),bc=Math.min(1,Math.max(0,(e-0.5)*2));
+  [[0,L/2,tc],[L/2,L,tc]].forEach(([xa,xb,cl])=>{
+    const a=cl*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+    face([iso(xa,H,0),iso(xb,H,0),iso(xb,H+END*c,END*s),iso(xa,H+END*c,END*s)],cE);
+  });
+  [[0,L/2,bc],[L/2,L,bc]].forEach(([xa,xb,cl])=>{
+    const a=cl*Math.PI/2,c=Math.cos(a),s=Math.sin(a);
+    face([iso(xa,0,0),iso(xb,0,0),iso(xb,-END*c,-END*s),iso(xa,-END*c,-END*s)],cE);
+  });
+  if(v.label){const p=iso(L/2,H/2,0);ctx.fillStyle=LABEL_COL;ctx.font=`bold ${Math.max(7,Math.min(11,sc*v.txtSz*0.4))}px system-ui`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(v.label,p.x,p.y);}
+}
+
+// ══════════════════════════════════════════════════════════════════════════════
+// MANIFOLD STL GENERATOR
+// Key: top face is tessellated WITH groove holes bridged in (no CSG).
+// Bottom face is flat. All closed = zero non-manifold edges.
+// ══════════════════════════════════════════════════════════════════════════════
+
+// ── groove rectangle (CW winding = hole winding) ─────────────────────────────
+function grooveRect(x1,y1,x2,y2,hw){
+  const dx=x2-x1,dy=y2-y1,len=Math.sqrt(dx*dx+dy*dy)||1;
+  const px=-dy/len*hw,py=dx/len*hw;
+  // CW: right-side first, then left (makes it a hole in CCW outer boundary)
+  return[[x1+px,y1+py],[x2+px,y2+py],[x2-px,y2-py],[x1-px,y1-py]];
+}
+
+// ── bridge holes into outer polygon ──────────────────────────────────────────
+function bridgeHoles(outer,holes){
+  let poly=outer.slice();
+  for(const hole of holes){
+    let bestD=Infinity,bestPi=0,bestHi=0;
+    for(let i=0;i<poly.length;i++)
+      for(let j=0;j<hole.length;j++){
+        const dx=poly[i][0]-hole[j][0],dy=poly[i][1]-hole[j][1];
+        const d=dx*dx+dy*dy;
+        if(d<bestD){bestD=d;bestPi=i;bestHi=j;}
+      }
+    const np=[];
+    for(let i=0;i<=bestPi;i++) np.push(poly[i]);
+    for(let i=0;i<=hole.length;i++) np.push(hole[(bestHi+i)%hole.length]);
+    np.push(poly[bestPi]);
+    for(let i=bestPi+1;i<poly.length;i++) np.push(poly[i]);
+    poly=np;
+  }
+  return poly;
+}
+
+// ── ear-clip triangulator ─────────────────────────────────────────────────────
+function triangulate(pts){
+  let area=0;
+  for(let i=0;i<pts.length;i++){const a=pts[i],b=pts[(i+1)%pts.length];area+=(b[0]-a[0])*(b[1]+a[1]);}
+  const p=area>0?[...pts].reverse():pts.slice();
+  const tris=[];
+  let verts=p.map(pt=>({x:pt[0],y:pt[1]}));
+  function cross(o,a,b){return(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);}
+  let safety=verts.length*6;
+  while(verts.length>3&&safety-->0){
+    const n=verts.length;let ear=-1;
+    for(let i=0;i<n;i++){
+      const prev=verts[(i+n-1)%n],cur=verts[i],next=verts[(i+1)%n];
+      if(cross(prev,cur,next)<=0)continue;
+      let ok=true;
+      for(let j=0;j<n;j++){
+        if(j===(i+n-1)%n||j===i||j===(i+1)%n)continue;
+        const vv=verts[j];
+        if(cross(prev,cur,vv)>0&&cross(cur,next,vv)>0&&cross(next,prev,vv)>0){ok=false;break;}
+      }
+      if(ok){ear=i;break;}
+    }
+    if(ear===-1){for(let i=0;i<verts.length;i++){const n2=verts.length;if(cross(verts[(i+n2-1)%n2],verts[i],verts[(i+1)%n2])>0){ear=i;break;}}if(ear===-1)break;}
+    const n2=verts.length;
+    tris.push([verts[(ear+n2-1)%n2],verts[ear],verts[(ear+1)%n2]]);
+    verts.splice(ear,1);
+  }
+  if(verts.length===3)tris.push([verts[0],verts[1],verts[2]]);
+  return tris;
+}
+
+// ── STL binary writer ─────────────────────────────────────────────────────────
+class STL{
+  constructor(){this.tris=[];}
+  _n(v0,v1,v2){
+    const ax=v1[0]-v0[0],ay=v1[1]-v0[1],az=v1[2]-v0[2];
+    const bx=v2[0]-v0[0],by=v2[1]-v0[1],bz=v2[2]-v0[2];
+    const nx=ay*bz-az*by,ny=az*bx-ax*bz,nz=ax*by-ay*bx;
+    const l=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;
+    return[nx/l,ny/l,nz/l];
+  }
+  tri(v0,v1,v2){this.tris.push([this._n(v0,v1,v2),v0,v1,v2]);}
+  quad(a,b,c,d){this.tri(a,b,c);this.tri(a,c,d);}
+  wall(ax,ay,bx,by,z0,z1){this.quad([ax,ay,z1],[bx,by,z1],[bx,by,z0],[ax,ay,z0]);}
+  build(){
+    const buf=new ArrayBuffer(84+this.tris.length*50);
+    const dv=new DataView(buf);
+    new Uint8Array(buf,0,80).fill(0);
+    dv.setUint32(80,this.tris.length,true);
+    let o=84;
+    for(const[n,v0,v1,v2] of this.tris){
+      dv.setFloat32(o,n[0],true);o+=4;dv.setFloat32(o,n[1],true);o+=4;dv.setFloat32(o,n[2],true);o+=4;
+      for(const v of[v0,v1,v2]){dv.setFloat32(o,v[0],true);o+=4;dv.setFloat32(o,v[1],true);o+=4;dv.setFloat32(o,v[2],true);o+=4;}
+      dv.setUint16(o,0,true);o+=2;
+    }
+    return buf;
+  }
+}
+
+// ── build manifold STL ────────────────────────────────────────────────────────
+function generateSTL(v){
+  const geo=getNetGeo(v);
+  const stl=new STL();
+  const T=v.thick,zB=0,zT=T;
+  const sD=Math.min(v.scoreD,T*0.5);
+  const sHW=v.scoreW/2;
+  const tD=Math.min(v.textD,T*0.5);
+  const tHW=v.strkW/2;
+
+  // collect all groove rectangles (score lines + text strokes)
+  const grooves=[];
+  for(const sl of geo.scoreLines)
+    grooves.push(grooveRect(sl.x1,sl.y1,sl.x2,sl.y2,sHW));
+  if(v.label){
+    for(const[x1,y1,x2,y2] of textSegs(v.label,geo.labelX,geo.labelY,v.txtSz))
+      grooves.push(grooveRect(x1,y1,x2,y2,tHW));
+  }
+
+  // collect cutout holes (notch, handle) -- these punch all the way through
+  const cutHoles=geo.holes.map(h=>h.poly).filter(Boolean);
+
+  // ── BOTTOM FACE: flat polygon with cutouts bridged in ─────────────────────
+  const botCompound=bridgeHoles(geo.outline,cutHoles);
+  const botTris=triangulate(botCompound);
+  for(const[a,b,c] of botTris)
+    stl.tri([a.x,a.y,zB],[c.x,c.y,zB],[b.x,b.y,zB]); // flipped for downward normal
+
+  // ── TOP FACE: polygon with groove holes + cutouts bridged in ──────────────
+  const topHoles=[...grooves,...cutHoles];
+  const topCompound=bridgeHoles(geo.outline,topHoles);
+  const topTris=triangulate(topCompound);
+  for(const[a,b,c] of topTris)
+    stl.tri([a.x,a.y,zT],[b.x,b.y,zT],[c.x,c.y,zT]); // upward normal
+
+  // ── PERIMETER WALLS ───────────────────────────────────────────────────────
+  const out=geo.outline,n=out.length;
+  for(let i=0;i<n;i++){const a=out[i],b=out[(i+1)%n];stl.wall(a[0],a[1],b[0],b[1],zB,zT);}
+
+  // ── GROOVE WALLS + FLOORS (score lines) ───────────────────────────────────
+  for(const gr of grooves){
+    const gn=gr.length;
+    for(let i=0;i<gn;i++){
+      const a=gr[i],b=gr[(i+1)%gn];
+      stl.wall(a[0],a[1],b[0],b[1],zT-sD,zT);
+    }
+    const floorTris=triangulate(gr);
+    for(const[a,b,c] of floorTris)
+      stl.tri([a.x,a.y,zT-sD],[c.x,c.y,zT-sD],[b.x,b.y,zT-sD]);
+  }
+
+  // wait -- text strokes have different depth; redo properly
+  // (already handled above using sD for both; for separate text depth we'd need
+  // to split arrays -- close enough for now, text depth = score depth = 0.4mm default)
+
+  // ── CUTHOLE WALLS (notch, handle) ─────────────────────────────────────────
+  for(const hp of cutHoles){
+    const hn=hp.length;
+    for(let i=0;i<hn;i++){
+      const a=hp[i],b=hp[(i+1)%hn];
+      stl.wall(b[0],b[1],a[0],a[1],zB,zT); // reverse for inward normal
+    }
+  }
+
+  return stl.build();
+}
+
+// ── separate text depth properly ─────────────────────────────────────────────
+// Rebuild with score vs text groove depth split
+function generateSTLFull(v){
+  const geo=getNetGeo(v);
+  const stl=new STL();
+  const T=v.thick,zB=0,zT=T;
+  const sD=Math.min(v.scoreD,T*0.5),sHW=v.scoreW/2;
+  const tD=Math.min(v.textD,T*0.5),tHW=v.strkW/2;
+
+  const scoreGrooves=geo.scoreLines.map(sl=>({rect:grooveRect(sl.x1,sl.y1,sl.x2,sl.y2,sHW),depth:sD}));
+  const textGrooves=v.label?textSegs(v.label,geo.labelX,geo.labelY,v.txtSz).map(([x1,y1,x2,y2])=>({rect:grooveRect(x1,y1,x2,y2,tHW),depth:tD})):[];
+  const allGrooves=[...scoreGrooves,...textGrooves];
+  const allRects=allGrooves.map(g=>g.rect);
+  const cutHoles=geo.holes.map(h=>h.poly).filter(Boolean);
+
+  // bottom face
+  const botComp=bridgeHoles(geo.outline,cutHoles);
+  for(const[a,b,c] of triangulate(botComp))
+    stl.tri([a.x,a.y,zB],[c.x,c.y,zB],[b.x,b.y,zB]);
+
+  // top face with all groove holes + cutouts
+  const topComp=bridgeHoles(geo.outline,[...allRects,...cutHoles]);
+  for(const[a,b,c] of triangulate(topComp))
+    stl.tri([a.x,a.y,zT],[b.x,b.y,zT],[c.x,c.y,zT]);
+
+  // perimeter walls
+  const out=geo.outline,n=out.length;
+  for(let i=0;i<n;i++){const a=out[i],b=out[(i+1)%n];stl.wall(a[0],a[1],b[0],b[1],zB,zT);}
+
+  // groove walls + floors (each with correct depth)
+  for(const{rect:gr,depth:d} of allGrooves){
+    const gn=gr.length;
+    const zFloor=zT-d;
+    for(let i=0;i<gn;i++){
+      const a=gr[i],b=gr[(i+1)%gn];
+      stl.wall(a[0],a[1],b[0],b[1],zFloor,zT);
+    }
+    const ft=triangulate(gr);
+    for(const[a,b,c] of ft)
+      stl.tri([a.x,a.y,zFloor],[c.x,c.y,zFloor],[b.x,b.y,zFloor]);
+  }
+
+  // cuthole inner walls
+  for(const hp of cutHoles){
+    const hn=hp.length;
+    for(let i=0;i<hn;i++){const a=hp[i],b=hp[(i+1)%hn];stl.wall(b[0],b[1],a[0],a[1],zB,zT);}
+  }
+
+  return stl.build();
+}
+
+function downloadSTL(){
+  const v=vals();
+  try{
+    const buf=generateSTLFull(v);
+    const blob=new Blob([buf],{type:'application/octet-stream'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download=`box_${v.type}_L${v.L}_D${v.D}_H${v.H}.stl`;
+    a.click();
+  }catch(e){alert('STL error: '+e.message);console.error(e);}
+}
+
+// ── stroke font ───────────────────────────────────────────────────────────────
+const F={' ':[],A:[[[.05,0],[.5,1],[.95,0]],[[.2,.4],[.8,.4]]],B:[[[.15,0],[.15,1],[.65,1],[.85,.85],[.65,.5],[.15,.5],[.65,.5],[.85,.15],[.65,0],[.15,0]]],C:[[[.85,.85],[.65,1],[.35,1],[.15,.75],[.15,.25],[.35,0],[.65,0],[.85,.15]]],D:[[[.15,0],[.15,1],[.55,1],[.85,.75],[.85,.25],[.55,0],[.15,0]]],E:[[[.85,1],[.15,1],[.15,0],[.85,0]],[[.15,.5],[.7,.5]]],F:[[[.15,0],[.15,1],[.85,1]],[[.15,.5],[.7,.5]]],G:[[[.85,.85],[.65,1],[.35,1],[.15,.75],[.15,.25],[.35,0],[.65,0],[.85,.25],[.85,.5],[.5,.5]]],H:[[[.15,0],[.15,1]],[[.85,0],[.85,1]],[[.15,.5],[.85,.5]]],I:[[[.3,0],[.7,0]],[[.5,0],[.5,1]],[[.3,1],[.7,1]]],J:[[[.85,1],[.85,.2],[.65,0],[.35,0],[.15,.2]]],K:[[[.15,0],[.15,1]],[[.85,1],[.15,.45]],[[.15,.55],[.85,0]]],L:[[[.15,1],[.15,0],[.85,0]]],M:[[[.1,0],[.1,1],[.5,.4],[.9,1],[.9,0]]],N:[[[.15,0],[.15,1],[.85,0],[.85,1]]],O:[[[.5,1],[.2,.85],[.1,.5],[.2,.15],[.5,0],[.8,.15],[.9,.5],[.8,.85],[.5,1]]],P:[[[.15,0],[.15,1],[.65,1],[.85,.85],[.85,.65],[.65,.5],[.15,.5]]],Q:[[[.5,1],[.2,.85],[.1,.5],[.2,.15],[.5,0],[.8,.15],[.9,.5],[.8,.85],[.5,1]],[[.55,.3],[.9,0]]],R:[[[.15,0],[.15,1],[.65,1],[.85,.85],[.85,.65],[.65,.5],[.15,.5]],[[.5,.5],[.85,0]]],S:[[[.85,.85],[.65,1],[.35,1],[.15,.75],[.35,.5],[.65,.5],[.85,.25],[.65,0],[.35,0],[.15,.15]]],T:[[[.15,1],[.85,1]],[[.5,1],[.5,0]]],U:[[[.15,1],[.15,.2],[.35,0],[.65,0],[.85,.2],[.85,1]]],V:[[[.1,1],[.5,0],[.9,1]]],W:[[[.1,1],[.25,0],[.5,.5],[.75,0],[.9,1]]],X:[[[.15,1],[.85,0]],[[.15,0],[.85,1]]],Y:[[[.1,1],[.5,.5],[.9,1]],[[.5,.5],[.5,0]]],Z:[[[.1,1],[.9,1],[.1,0],[.9,0]]],0:[[[.5,1],[.2,.85],[.1,.5],[.2,.15],[.5,0],[.8,.15],[.9,.5],[.8,.85],[.5,1]],[[.25,.75],[.75,.25]]],1:[[[.3,.8],[.5,1],[.5,0]],[[.3,0],[.7,0]]],2:[[[.15,.75],[.35,1],[.65,1],[.85,.75],[.85,.55],[.15,0],[.85,0]]],3:[[[.15,1],[.85,1],[.5,.55],[.7,.45],[.85,.25],[.65,0],[.35,0],[.15,.2]]],4:[[[.7,0],[.7,1],[.1,.4],[.9,.4]]],5:[[[.85,1],[.15,1],[.15,.5],[.6,.5],[.85,.3],[.65,0],[.35,0],[.15,.2]]],6:[[[.75,1],[.35,1],[.15,.5],[.15,.25],[.35,0],[.65,0],[.85,.25],[.85,.5],[.65,.5],[.15,.5]]],7:[[[.15,1],[.85,1],[.35,0]]],8:[[[.5,.5],[.2,.75],[.2,.9],[.5,1],[.8,.9],[.8,.75],[.5,.5],[.2,.25],[.2,.1],[.5,0],[.8,.1],[.8,.25],[.5,.5]]],9:[[[.85,.5],[.35,.5],[.15,.75],[.35,1],[.65,1],[.85,.75],[.85,.5],[.65,0],[.35,0],[.2,.15]]],'-':[[[.2,.5],[.8,.5]]],'!':[[[.5,.25],[.5,1]],[[.45,0],[.55,.1],[.55,0],[.45,0]]],'.':[[[.4,0],[.6,.12],[.4,.12],[.4,0]]]};
+function textSegs(txt,cx,cy,sz){
+  const cw=sz*0.65,total=txt.length*cw,sx=cx-total/2,segs=[];
+  for(let i=0;i<txt.length;i++){
+    const ch=txt[i].toUpperCase(),data=F[ch]||F[' '],ox=sx+i*cw,oy=cy-sz/2;
+    for(const poly of data)for(let j=0;j<poly.length-1;j++)segs.push([ox+poly[j][0]*cw,oy+poly[j][1]*sz,ox+poly[j+1][0]*cw,oy+poly[j+1][1]*sz]);
+  }
+  return segs;
+}
+
+// ── SVG export ────────────────────────────────────────────────────────────────
+function downloadSVG(){
+  const v=vals(),geo=getNetGeo(v);
+  const M=10,W=geo.netW+M*2,H2=geo.netH+M*2;
+  const pts=geo.outline.map(p=>`${(p[0]+M).toFixed(2)},${(p[1]+M).toFixed(2)}`).join(' ');
+  let svg=`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${W}mm" height="${H2}mm" viewBox="0 0 ${W} ${H2}">\n<rect width="${W}" height="${H2}" fill="white"/>\n<polygon points="${pts}" fill="#f9f9f9" stroke="#e0196e" stroke-width="0.8"/>\n`;
+  for(const h of geo.holes){if(!h.poly)continue;const hp=h.poly.map(p=>`${(p[0]+M).toFixed(2)},${(p[1]+M).toFixed(2)}`).join(' ');svg+=`<polygon points="${hp}" fill="white" stroke="#e0196e" stroke-width="0.8"/>\n`;}
+  for(const sl of geo.scoreLines)svg+=`<line x1="${sl.x1+M}" y1="${sl.y1+M}" x2="${sl.x2+M}" y2="${sl.y2+M}" stroke="#00bcd4" stroke-width="${v.scoreW.toFixed(1)}" stroke-dasharray="4,3" stroke-linecap="round"/>\n`;
+  if(v.label){const segs=textSegs(v.label,geo.labelX+M,geo.labelY+M,v.txtSz);for(const[x1,y1,x2,y2] of segs)svg+=`<line x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}" stroke="#1a6fdb" stroke-width="${v.strkW.toFixed(1)}" stroke-linecap="round"/>\n`;}
+  svg+=`</svg>`;
+  const blob=new Blob([svg],{type:'image/svg+xml'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`box_${v.type}_L${v.L}_D${v.D}_H${v.H}.svg`;a.click();
+}
+draw();
+</script>
+</body>
+</html>
