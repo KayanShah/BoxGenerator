@@ -1,16 +1,16 @@
 <div align="center">
 
-# BoxNetGen
+# BoxGenerator
 
 **Parametric box net generator with STL export, score lines, and label engraving**  
 Built by [Kayan Shah](https://github.com/KayanShah)
 
 <br/>
 
-[![Status](https://img.shields.io/badge/Status-Work%20in%20Progress-orange?style=for-the-badge)](https://github.com/KayanShah/BoxNetGen)
+[![Status](https://img.shields.io/badge/Status-Work%20in%20Progress-orange?style=for-the-badge)](https://github.com/KayanShah/BoxGenerator)
 [![HTML](https://img.shields.io/badge/Built%20with-HTML%20%2F%20JS-f7df1e?style=for-the-badge&logo=javascript&logoColor=black)](https://developer.mozilla.org/en-US/docs/Web/HTML)
-[![Platform](https://img.shields.io/badge/Platform-Browser-4f8ef7?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/KayanShah/BoxNetGen)
-[![3D Printing](https://img.shields.io/badge/Export-STL%20%2F%20SVG-00bcd4?style=for-the-badge)](https://github.com/KayanShah/BoxNetGen)
+[![Platform](https://img.shields.io/badge/Platform-Browser-4f8ef7?style=for-the-badge&logo=googlechrome&logoColor=white)](https://github.com/KayanShah/BoxGenerator)
+[![3D Printing](https://img.shields.io/badge/Export-STL%20%2F%20SVG-00bcd4?style=for-the-badge)](https://github.com/KayanShah/BoxGenerator)
 
 <br/>
 
@@ -20,7 +20,7 @@ Built by [Kayan Shah](https://github.com/KayanShah)
 
 ## ✦ About
 
-**BoxNetGen** is a browser-based parametric box net generator — no install, no dependencies, just open the HTML file and go. Designed for 3D printing on FDM printers (optimised for the BambuLab P1S with a 0.4mm nozzle), it generates flat-lay box nets as manifold STL files with engraved score lines and label text, ready to slice directly in Bambu Studio or PrusaSlicer.
+**BoxGenerator** is a browser-based parametric box net generator — no install, no dependencies, just open the HTML file and go. Designed for 3D printing on FDM printers (optimised for the BambuLab P1S with a 0.4mm nozzle), it generates flat-lay box nets as manifold STL files with engraved score lines and label text, ready to slice directly in Bambu Studio or PrusaSlicer.
 
 Inspired by [BoxPOPuli](https://www.boxpopuli3d.com). Built as a self-contained single-file tool.
 
@@ -97,7 +97,7 @@ Print flat on the bed, top face up (score lines on top surface), 0.2mm layer hei
 No install or server required.
 
 ```
-1. Download box_net_generator.html
+1. Download box_generator.html
 2. Open it in any modern browser (Chrome, Firefox, Safari)
 3. Set box type and dimensions
 4. Add label text if needed
@@ -110,8 +110,8 @@ No install or server required.
 ## ✦ Project Structure
 
 ```
-BoxNetGen/
-├── box_net_generator.html     ← Entire app — self-contained, no dependencies
+BoxGenerator/
+├── box_generator.html     ← Entire app — self-contained, no dependencies
 └── README.md
 ```
 
@@ -130,13 +130,9 @@ Everything lives in a single HTML file: geometry engine, STL binary writer, ear-
 
 ## ✦ License
 
-This project is licensed under the **[Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/)** licence.
+This project is licensed under the **[MIT License](https://github.com/KayanShah/BoxGenerator/blob/main/LICENSE)**.
 
-You are free to use, modify, and distribute this project provided that you:
-
-- **Credit the author** — Kayan Shah
-- **Link to the source** — [github.com/KayanShah](https://github.com/KayanShah)
-- **Indicate if changes were made**
+Permission is granted to use, copy, modify, and distribute this software freely — including commercially — provided the original copyright notice and licence are included in any copy or substantial portion of the software.
 
 > © 2026 Kayan Shah · [github.com/KayanShah](https://github.com/KayanShah)
 
